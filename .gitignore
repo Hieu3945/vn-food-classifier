@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Secrets - never commit these
+.env
+kaggle.json
+
+# Dataset: downloaded zip, raw images and the prepared train/val/test folders
+# (repo root only; README explains how to download and prepare them)
+/downloads/
+/data/
+*.zip
+
+# Training outputs: model weights, logs and checkpoints are too big for Git
+/runs/
+/outputs/
+*.pt
+*.pth
+*.onnx
+*.ckpt
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Gradio caches
+.gradio/
+flagged/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,17 @@
+[project]
+name = "vn-food-classifier"
+version = "0.1.0"
+description = "Recognise 30 Vietnamese dishes from a photo with a fine-tuned EfficientNet."
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: pyflakes, I: import sorting, B: bugbear, UP: pyupgrade
+select = ["E", "W", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
