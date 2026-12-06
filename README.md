@@ -1,0 +1,149 @@
+# Vietnamese Food Classifier
+
+Recognise 30 popular Vietnamese dishes (phở, bánh mì, cơm tấm, bún bò Huế...) from a single
+photo, using transfer learning on a pretrained EfficientNet-B0.
+
+**Live demo:** _coming soon (Hugging Face Spaces)_
+
+<!-- Add a short screen recording or screenshot here: ![demo](assets/demo.gif) -->
+
+## The problem
+
+Restaurant, delivery and food-logging apps want users to snap a photo instead of typing a
+dish name. Generic image models know "soup" or "sandwich", not *bún bò Huế* vs *phở*. This
+project fine-tunes a pretrained model on 25,000+ labelled photos of Vietnamese food, measures
+it honestly on images it never saw during training, and shows where and why it still makes
+mistakes.
+
+## Results
+
+| Experiment | Test accuracy | Macro F1 | Train time |
+| --- | --- | --- | --- |
+| Baseline: frozen backbone, train the last layer only | _coming soon_ | _coming soon_ | _coming soon_ |
+| Fine-tune the whole EfficientNet-B0 + augmentation | _coming soon_ | _coming soon_ | _coming soon_ |
+
+Confusion matrix, most frequent mistakes and Grad-CAM heatmaps will be added here after
+training.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Kaggle download] --> B["prepare_data.py<br/>train / val / test folders"]
+    B --> C["train.py<br/>fine-tune EfficientNet-B0"]
+    C --> D["evaluate.py<br/>report, confusion matrix, Grad-CAM"]
+    C --> E["app.py (Gradio demo)<br/>api.py (FastAPI)"]
+```
+
+1. **Prepare** - split the photos into train / val / test folders, one sub-folder per dish
+   (done, see [Dataset](#dataset))
+2. **Train** - start from an EfficientNet-B0 pretrained on ImageNet (`timm`), first train only
+   the last layer as a baseline, then fine-tune the whole network with augmentation, keeping
+   the checkpoint with the best validation accuracy (planned)
+3. **Evaluate** - per-class precision / recall, confusion matrix, the most confident mistakes,
+   and Grad-CAM heatmaps that show which part of the photo the model looked at (planned)
+4. **Serve** - a Gradio web demo and a FastAPI `POST /predict` endpoint (planned)
+
+## Tech stack
+
+Python, PyTorch, timm, torchvision, scikit-learn, pytorch-grad-cam, Gradio, FastAPI.
+Training runs on a free Kaggle GPU; everything else runs on a normal laptop.
+
+## Dataset
+
+This project uses **30VNFoods** (Vietnamese Foods): 25,136 photos of 30 popular Vietnamese
+dishes, collected and labelled by Quan Dang and co-authors.
+
+- Download: [kaggle.com/quandang/vietnamese-foods](https://www.kaggle.com/quandang/vietnamese-foods)
+- Project and labelling guideline: [github.com/ds4v/30VNFoods](https://github.com/ds4v/30VNFoods)
+- Paper: [IEEE Xplore](https://ieeexplore.ieee.org/abstract/document/9530774)
+
+**Licence and use.** The images are *not* included in this repository and are not
+redistributed here; you download them yourself from Kaggle. Read the licence shown on the
+Kaggle dataset page before using the data, and credit the authors as above. This repository
+uses the dataset for education and a non-commercial portfolio demo only. A model trained on
+it should not be used commercially unless the dataset licence allows it.
+
+### 1. Download
+
+**Option A - website (easiest):** sign in to Kaggle, open the dataset page, click
+**Download**, and unzip the file into a `downloads/vietnamese-foods` folder inside this repo
+(the `downloads/` and `data/` folders are git-ignored).
+
+```bat
+mkdir downloads\vietnamese-foods
+tar -xf %USERPROFILE%\Downloads\archive.zip -C downloads\vietnamese-foods
+```
+
+(`tar` is built into Windows 10 and 11. Use the name of the zip you actually downloaded.)
+
+**Option B - Kaggle CLI:** create an API token in Kaggle *Settings -> API*, then:
+
+```bash
+pip install kaggle
+kaggle datasets download -d quandang/vietnamese-foods -p downloads/vietnamese-foods --unzip
+```
+
+### 2. Prepare train / val / test folders
+
+```bash
+python -m scripts.prepare_data --src downloads/vietnamese-foods --dst data --check-images
+```
+
+The script:
+
+- finds the real dataset folder even if the zip adds wrapper folders (`Images/...`)
+- keeps the dataset's own split if it already has `Train` / `Validate` / `Test` folders (any
+  common spelling, any case), and carves a missing val or test split out of train
+- otherwise splits **each class on its own** (stratified, 70 / 15 / 15 by default, fixed seed
+  `42`), so every split has the same class balance and the split is reproducible
+- with `--check-images`, opens every file and skips broken downloads that would crash training
+- writes `data/class_counts.csv` and prints a count table, with a warning if some classes have
+  far fewer images than others
+- never overwrites prepared data unless you pass `--overwrite`
+
+Result, in the layout that `torchvision.datasets.ImageFolder` expects:
+
+```text
+data/
+├── train/<dish>/*.jpg
+├── val/<dish>/*.jpg
+├── test/<dish>/*.jpg
+└── class_counts.csv
+```
+
+Tip: `--max-per-class 20 --dst data_small` makes a tiny copy of the dataset, useful to check
+that training code runs on a laptop CPU before using a GPU.
+
+## Run locally
+
+```bash
+git clone https://github.com/Hieu3945/vn-food-classifier.git
+cd vn-food-classifier
+python -m venv .venv
+# Windows: .venv\Scripts\activate   |   macOS/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Tests build tiny fake images on the fly, so they need no dataset, GPU or internet.
+
+## Project structure
+
+```text
+vn-food-classifier/
+├── scripts/prepare_data.py   # download folder -> data/train|val|test/<class>/
+├── src/                      # training, evaluation and inference code (in progress)
+├── tests/                    # pytest suite, runs without the dataset
+├── requirements.txt          # runtime dependencies
+└── requirements-dev.txt      # + pytest and ruff
+```
+
+## Limitations and next steps
+
+- Photos come from the web: real user photos (bad light, half-eaten dishes, several dishes on
+  one tray) will be harder; the test set does not fully show this.
+- Some dishes look alike (different noodle soups), so per-class recall matters more than the
+  overall accuracy.
+- Planned: training script and Kaggle notebook, evaluation with Grad-CAM, Gradio demo on
+  Hugging Face Spaces and a FastAPI endpoint.
