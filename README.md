@@ -39,7 +39,7 @@ flowchart LR
    (done, see [Dataset](#dataset))
 2. **Train** - start from an EfficientNet-B0 pretrained on ImageNet (`timm`), first train only
    the last layer as a baseline, then fine-tune the whole network with augmentation, keeping
-   the checkpoint with the best validation accuracy (planned)
+   the checkpoint with the best validation accuracy (done, see [Training](#training))
 3. **Evaluate** - per-class precision / recall, confusion matrix, the most confident mistakes,
    and Grad-CAM heatmaps that show which part of the photo the model looked at (planned)
 4. **Serve** - a Gradio web demo and a FastAPI `POST /predict` endpoint (planned)
@@ -115,6 +115,49 @@ data/
 Tip: `--max-per-class 20 --dst data_small` makes a tiny copy of the dataset, useful to check
 that training code runs on a laptop CPU before using a GPU.
 
+## Training
+
+Training needs a GPU. The easiest free option is the Kaggle notebook
+[`notebooks/train_kaggle.ipynb`](notebooks/train_kaggle.ipynb): import it on Kaggle, add the
+dataset as input, turn on the GPU and click *Run All*. It prepares the data, runs both
+experiments below and plots them side by side.
+
+The same script runs anywhere:
+
+```bash
+# 1. Baseline: freeze the pretrained backbone, train only the new 30-class layer
+python -m src.train --data-dir data --baseline --epochs 5 --lr 1e-3
+
+# 2. Fine-tune the whole network with augmentation
+python -m src.train --data-dir data --epochs 10 --lr 3e-4
+
+# Quick check on a laptop CPU with the tiny dataset (accuracy means nothing here)
+python -m src.train --data-dir data_small --epochs 1 --img-size 128 --batch-size 16
+```
+
+What the script does:
+
+- loads a [timm](https://huggingface.co/docs/timm) model pretrained on ImageNet
+  (`--model efficientnet_b0` by default, any timm name works) and replaces its last layer
+  with one output per dish
+- **baseline mode** (`--baseline`): only the last layer learns (about 38k of 4M parameters);
+  the backbone also keeps its pretrained BatchNorm statistics
+- **fine-tune mode**: every layer learns; training images get random crops, flips and colour
+  changes (augmentation) so the model does not memorise the training photos
+- AdamW optimiser, cosine learning-rate schedule, label smoothing `0.1`, mixed precision on GPU
+- after every epoch, measures validation accuracy and keeps only the best checkpoint
+
+Each run writes to `runs/<model>-<baseline|finetune>/` (git-ignored):
+
+| File | Content |
+| --- | --- |
+| `best.pt` | weights of the best epoch + class list, model name and image size |
+| `metrics.csv` | one row per epoch: train / val loss and accuracy, learning rate, time |
+| `summary.json` | best epoch, best val accuracy, training time - used for the Results table |
+
+Main options (`python -m src.train --help` lists all): `--model`, `--epochs`, `--lr`,
+`--batch-size`, `--img-size`, `--baseline`, `--output-dir`, `--seed`, `--num-workers`.
+
 ## Run locally
 
 ```bash
@@ -126,15 +169,18 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Tests build tiny fake images on the fly, so they need no dataset, GPU or internet.
+Tests build tiny fake images on the fly and train a model with random weights for a few
+steps, so they need no dataset, GPU or internet.
 
 ## Project structure
 
 ```text
 vn-food-classifier/
 ├── scripts/prepare_data.py   # download folder -> data/train|val|test/<class>/
-├── src/                      # training, evaluation and inference code (in progress)
-├── tests/                    # pytest suite, runs without the dataset
+├── src/train.py              # fine-tune a timm model, save best checkpoint + metrics
+├── notebooks/
+│   └── train_kaggle.ipynb    # run the training on a free Kaggle GPU
+├── tests/                    # pytest suite, runs without the dataset or a GPU
 ├── requirements.txt          # runtime dependencies
 └── requirements-dev.txt      # + pytest and ruff
 ```
@@ -145,5 +191,5 @@ vn-food-classifier/
   one tray) will be harder; the test set does not fully show this.
 - Some dishes look alike (different noodle soups), so per-class recall matters more than the
   overall accuracy.
-- Planned: training script and Kaggle notebook, evaluation with Grad-CAM, Gradio demo on
-  Hugging Face Spaces and a FastAPI endpoint.
+- Planned: evaluation on the test set with Grad-CAM, Gradio demo on Hugging Face Spaces and a
+  FastAPI endpoint.
