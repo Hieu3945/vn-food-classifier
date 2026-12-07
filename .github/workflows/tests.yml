@@ -1,5 +1,5 @@
-# Runs ruff and pytest on every push and pull request. No dataset or GPU needed:
-# tests build tiny fake images on the fly.
+# Runs ruff and pytest on every push and pull request. No dataset, GPU or model download
+# needed: tests build tiny fake images on the fly and use randomly initialised weights.
 
 name: Tests
 
@@ -26,7 +26,11 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        # CPU-only PyTorch first: a much smaller download than the default CUDA build, and
+        # enough for the tests (they train a tiny model on fake 32x32 images).
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-dev.txt
 
       - name: Lint
         run: ruff check .
