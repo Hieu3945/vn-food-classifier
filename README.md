@@ -22,8 +22,9 @@ mistakes.
 | Baseline: frozen backbone, train the last layer only | _coming soon_ | _coming soon_ | _coming soon_ |
 | Fine-tune the whole EfficientNet-B0 + augmentation | _coming soon_ | _coming soon_ | _coming soon_ |
 
-Confusion matrix, most frequent mistakes and Grad-CAM heatmaps will be added here after
-training.
+All numbers are measured on the held-out **test** split with `src/evaluate.py` (see
+[Evaluation](#evaluation)). Confusion matrix, most frequent mistakes and Grad-CAM heatmaps
+will be added here after training.
 
 ## How it works
 
@@ -41,7 +42,8 @@ flowchart LR
    the last layer as a baseline, then fine-tune the whole network with augmentation, keeping
    the checkpoint with the best validation accuracy (done, see [Training](#training))
 3. **Evaluate** - per-class precision / recall, confusion matrix, the most confident mistakes,
-   and Grad-CAM heatmaps that show which part of the photo the model looked at (planned)
+   and Grad-CAM heatmaps that show which part of the photo the model looked at (done, see
+   [Evaluation](#evaluation))
 4. **Serve** - a Gradio web demo and a FastAPI `POST /predict` endpoint (planned)
 
 ## Tech stack
@@ -158,6 +160,44 @@ Each run writes to `runs/<model>-<baseline|finetune>/` (git-ignored):
 Main options (`python -m src.train --help` lists all): `--model`, `--epochs`, `--lr`,
 `--batch-size`, `--img-size`, `--baseline`, `--output-dir`, `--seed`, `--num-workers`.
 
+## Evaluation
+
+The test split is only used here, once training is finished: the model never saw these photos,
+and they were not used to pick the best epoch either, so the numbers are an honest estimate.
+
+```bash
+python -m src.evaluate --checkpoint runs/efficientnet_b0-finetune/best.pt --data-dir data
+python -m src.evaluate --checkpoint runs/efficientnet_b0-baseline/best.pt --data-dir data
+```
+
+The Kaggle notebook runs both commands for you after training (step 6). Evaluation also works
+on a laptop CPU: a few thousand test photos take a few minutes.
+
+Results go to `runs/<run>/eval-test/` (`--output-dir` to change, `--split val` for the
+validation set):
+
+| File | Content |
+| --- | --- |
+| `metrics.json` | accuracy, top-3 accuracy, macro and weighted F1 - for the Results table |
+| `report.txt` | precision, recall and F1 of every dish (scikit-learn `classification_report`) |
+| `confusion_matrix.png` | which dish is predicted for which; rows normalised, so the diagonal is recall |
+| `confused_pairs.csv` | the most frequent "true -> predicted" mistakes, with counts |
+| `mistakes.csv` / `mistakes.png` | every wrong prediction, the most confident ones first, as a table and a photo grid |
+| `gradcam.png` | Grad-CAM heatmaps for some correct and some wrong predictions |
+
+How to read them:
+
+- **Macro F1** averages the F1 score of the 30 dishes with equal weight, so a dish the model
+  is bad at pulls the score down even if it has few photos. Accuracy alone can hide that.
+- **Top-3 accuracy** is the share of photos where the right dish is among the 3 best guesses:
+  useful for an app that shows the user a short list to pick from.
+- **Most confident mistakes** are where to look first: often a wrong label in the dataset, a
+  photo with several dishes, or two dishes that really look alike.
+- **Grad-CAM** ([pytorch-grad-cam](https://github.com/jacobgil/pytorch-grad-cam)) uses the
+  gradients of the predicted class at the last convolutional block (`model.blocks[-1]` for
+  EfficientNet) to colour the parts of the photo that drove the decision. Red on the food is
+  good; red on the plate, the table or a watermark means the model learned a shortcut.
+
 ## Run locally
 
 ```bash
@@ -169,8 +209,8 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Tests build tiny fake images on the fly and train a model with random weights for a few
-steps, so they need no dataset, GPU or internet.
+Tests build tiny fake images on the fly and train and evaluate a model with random weights,
+so they need no dataset, GPU or internet.
 
 ## Project structure
 
@@ -178,6 +218,7 @@ steps, so they need no dataset, GPU or internet.
 vn-food-classifier/
 ├── scripts/prepare_data.py   # download folder -> data/train|val|test/<class>/
 ├── src/train.py              # fine-tune a timm model, save best checkpoint + metrics
+├── src/evaluate.py           # test-set report, confusion matrix, mistakes, Grad-CAM
 ├── notebooks/
 │   └── train_kaggle.ipynb    # run the training on a free Kaggle GPU
 ├── tests/                    # pytest suite, runs without the dataset or a GPU
@@ -191,5 +232,4 @@ vn-food-classifier/
   one tray) will be harder; the test set does not fully show this.
 - Some dishes look alike (different noodle soups), so per-class recall matters more than the
   overall accuracy.
-- Planned: evaluation on the test set with Grad-CAM, Gradio demo on Hugging Face Spaces and a
-  FastAPI endpoint.
+- Planned: Gradio demo on Hugging Face Spaces and a FastAPI endpoint.
