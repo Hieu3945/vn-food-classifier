@@ -7,6 +7,7 @@ it and predicting take well under a second on a laptop CPU.
 from __future__ import annotations
 
 import io
+import os
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,9 @@ from PIL import Image
 
 from src.predict import FoodClassifier
 from src.train import build_model, save_checkpoint
+
+# Tests must not call home: turn off Gradio's usage statistics.
+os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 
 CLASSES = ["banh_mi", "com_tam", "pho"]
 MODEL = "efficientnet_b0"
