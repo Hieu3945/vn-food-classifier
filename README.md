@@ -1,7 +1,21 @@
+---
+title: Vietnamese Food Classifier
+emoji: 🍜
+colorFrom: yellow
+colorTo: red
+sdk: gradio
+sdk_version: 6.33.0
+python_version: "3.10"
+app_file: app.py
+pinned: false
+short_description: Recognise 30 Vietnamese dishes from a photo
+---
+
 # Vietnamese Food Classifier
 
 Recognise 30 popular Vietnamese dishes (phở, bánh mì, cơm tấm, bún bò Huế...) from a single
-photo, using transfer learning on a pretrained EfficientNet-B0.
+photo, using transfer learning on a pretrained EfficientNet-B0. Comes with a web demo, a REST
+API and an honest evaluation on photos the model never saw.
 
 **Live demo:** _coming soon (Hugging Face Spaces)_
 
@@ -12,19 +26,42 @@ photo, using transfer learning on a pretrained EfficientNet-B0.
 Restaurant, delivery and food-logging apps want users to snap a photo instead of typing a
 dish name. Generic image models know "soup" or "sandwich", not *bún bò Huế* vs *phở*. This
 project fine-tunes a pretrained model on 25,000+ labelled photos of Vietnamese food, measures
-it honestly on images it never saw during training, and shows where and why it still makes
-mistakes.
+it honestly on images it never saw during training, shows where and why it still makes
+mistakes, and serves it as a web demo and an API that an app can call.
 
 ## Results
 
-| Experiment | Test accuracy | Macro F1 | Train time |
-| --- | --- | --- | --- |
-| Baseline: frozen backbone, train the last layer only | _coming soon_ | _coming soon_ | _coming soon_ |
-| Fine-tune the whole EfficientNet-B0 + augmentation | _coming soon_ | _coming soon_ | _coming soon_ |
+<!-- Fill this table with your real numbers: `python -m scripts.results_table` prints it. -->
 
-All numbers are measured on the held-out **test** split with `src/evaluate.py` (see
-[Evaluation](#evaluation)). Confusion matrix, most frequent mistakes and Grad-CAM heatmaps
-will be added here after training.
+| Experiment | Trainable params | Epochs | Val acc | Test acc | Top-3 acc | Macro F1 | Train time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `efficientnet_b0`, baseline (frozen backbone) | _tbd_ | _tbd_ | _tbd_ | _tbd_ | _tbd_ | _tbd_ | _tbd_ |
+| `efficientnet_b0`, full fine-tune + augmentation | _tbd_ | _tbd_ | _tbd_ | _tbd_ | _tbd_ | _tbd_ | _tbd_ |
+| `convnext_tiny`, full fine-tune + augmentation (optional) | _tbd_ | _tbd_ | _tbd_ | _tbd_ | _tbd_ | _tbd_ | _tbd_ |
+
+- **Test** numbers come from the held-out test split with `src/evaluate.py` (see
+  [Evaluation](#evaluation)); **val** accuracy is the best epoch chosen during training.
+- Train time is measured on a free Kaggle GPU (Tesla P100 or T4).
+- **Decision:** _which model is deployed and why (accuracy vs. size and speed on a CPU)._
+
+### Error analysis
+
+<!-- After training, copy the images from runs/efficientnet_b0-finetune/eval-test/ into
+assets/ and remove the comment markers around them.
+![Confusion matrix](assets/confusion_matrix.png)
+![Most confident mistakes](assets/mistakes.png)
+![Grad-CAM](assets/gradcam.png)
+-->
+
+_To be written from the real results:_
+
+- **Most confused dishes:** _the top pairs from `confused_pairs.csv`, e.g. two noodle soups,
+  and why they look alike._
+- **Most confident mistakes:** _what the photos in `mistakes.png` have in common (wrong label
+  in the dataset, several dishes in one photo, unusual angle)._
+- **Grad-CAM:** _does the model look at the food, or at plates, tables and watermarks?_
+- **Next improvement:** _what would fix the main error (more photos of a class, cleaner
+  labels, higher resolution...)._
 
 ## How it works
 
@@ -33,23 +70,28 @@ flowchart LR
     A[Kaggle download] --> B["prepare_data.py<br/>train / val / test folders"]
     B --> C["train.py<br/>fine-tune EfficientNet-B0"]
     C --> D["evaluate.py<br/>report, confusion matrix, Grad-CAM"]
-    C --> E["app.py (Gradio demo)<br/>api.py (FastAPI)"]
+    C --> E["best.pt"]
+    E --> F["app.py<br/>Gradio demo"]
+    E --> G["api.py<br/>FastAPI POST /predict"]
 ```
 
 1. **Prepare** - split the photos into train / val / test folders, one sub-folder per dish
-   (done, see [Dataset](#dataset))
+   (see [Dataset](#dataset))
 2. **Train** - start from an EfficientNet-B0 pretrained on ImageNet (`timm`), first train only
    the last layer as a baseline, then fine-tune the whole network with augmentation, keeping
-   the checkpoint with the best validation accuracy (done, see [Training](#training))
+   the checkpoint with the best validation accuracy (see [Training](#training))
 3. **Evaluate** - per-class precision / recall, confusion matrix, the most confident mistakes,
-   and Grad-CAM heatmaps that show which part of the photo the model looked at (done, see
+   and Grad-CAM heatmaps that show which part of the photo the model looked at (see
    [Evaluation](#evaluation))
-4. **Serve** - a Gradio web demo and a FastAPI `POST /predict` endpoint (planned)
+4. **Serve** - one `FoodClassifier` class (`src/predict.py`) loads the checkpoint once and is
+   shared by a Gradio web demo and a FastAPI endpoint, so both always give the same answer
+   (see [Web demo](#web-demo-gradio) and [REST API](#rest-api-fastapi))
 
 ## Tech stack
 
-Python, PyTorch, timm, torchvision, scikit-learn, pytorch-grad-cam, Gradio, FastAPI.
-Training runs on a free Kaggle GPU; everything else runs on a normal laptop.
+Python, PyTorch, timm, torchvision, scikit-learn, pytorch-grad-cam, Gradio, FastAPI,
+Hugging Face Spaces, pytest, ruff, GitHub Actions. Training runs on a free Kaggle GPU;
+evaluation, the demo and the API run on a normal laptop CPU.
 
 ## Dataset
 
@@ -173,6 +215,13 @@ python -m src.evaluate --checkpoint runs/efficientnet_b0-baseline/best.pt --data
 The Kaggle notebook runs both commands for you after training (step 6). Evaluation also works
 on a laptop CPU: a few thousand test photos take a few minutes.
 
+When both runs are evaluated, print the [Results](#results) table with your real numbers and
+paste it into this README:
+
+```bash
+python -m scripts.results_table
+```
+
 Results go to `runs/<run>/eval-test/` (`--output-dir` to change, `--split val` for the
 validation set):
 
@@ -198,6 +247,116 @@ How to read them:
   EfficientNet) to colour the parts of the photo that drove the decision. Red on the food is
   good; red on the plate, the table or a watermark means the model learned a shortcut.
 
+## Web demo (Gradio)
+
+```bash
+python app.py
+```
+
+Open <http://127.0.0.1:7860>, upload a photo or take one with the webcam, and the 3 most
+likely dishes appear with their probabilities. When the best guess is below 50%, the page
+says the model is not sure: the photo may show several dishes, or a dish outside the 30 it
+knows (a classifier always picks one of its classes, so saying "not sure" matters).
+
+- The model is loaded from `runs/efficientnet_b0-finetune/best.pt`. Use another one with the
+  `MODEL_PATH` environment variable (Windows: `set MODEL_PATH=runs\efficientnet_b0-baseline\best.pt`,
+  macOS/Linux: `export MODEL_PATH=...`).
+- Put a few photos **you took yourself** in an `examples/` folder and they appear under the
+  demo as one-click examples (dataset photos are not redistributed here, see
+  [Dataset](#dataset)).
+- Phone photos are rotated the right way up from their EXIF tag before prediction, and PNGs
+  with transparency or greyscale photos are converted to RGB, like the training images.
+
+From the command line, without the web page:
+
+```bash
+python -m src.predict path/to/photo.jpg
+# 1. Pho                   93.4%
+# 2. Bun bo Hue             3.1%
+# 3. Hu tieu                1.2%
+```
+
+## REST API (FastAPI)
+
+The same model behind an HTTP endpoint, for a mobile app or another backend:
+
+```bash
+uvicorn api:app --port 8000
+```
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /health` | `{"status": "ok", "model_loaded": true, "num_classes": 30}` |
+| `POST /predict?top_k=3` | multipart upload with a field named `file`; returns the top-k dishes |
+| `GET /docs` | interactive documentation (Swagger UI) where you can try the endpoints |
+
+```bash
+curl -F "file=@photo.jpg" "http://127.0.0.1:8000/predict?top_k=3"
+```
+
+`label` is the class name (the dataset's folder name for the dish). `curl` is built into Windows 10 and 11, so the same command works in Command Prompt.
+
+```json
+{
+  "filename": "photo.jpg",
+  "predictions": [
+    {"label": "Pho", "probability": 0.9342},
+    {"label": "Bun bo Hue", "probability": 0.0311},
+    {"label": "Hu tieu", "probability": 0.0118}
+  ]
+}
+```
+
+From Python:
+
+```python
+import requests
+
+with open("photo.jpg", "rb") as f:
+    response = requests.post("http://127.0.0.1:8000/predict", files={"file": f}, timeout=30)
+print(response.json()["predictions"][0])
+```
+
+Errors are plain HTTP status codes with a `detail` message:
+
+| Status | When |
+| --- | --- |
+| `400` | the file is empty or is not an image |
+| `413` | the file is larger than 10 MB |
+| `422` | no `file` field, or `top_k` outside 1-10 |
+| `503` | no model loaded (checkpoint not found at startup; `/health` shows `model_loaded: false`) |
+
+The model is loaded once when the server starts, not for every request. `/predict` is a
+normal (not `async`) function, so FastAPI runs each prediction in a worker thread and a slow
+request does not block the others.
+
+## Deploy to Hugging Face Spaces
+
+[Hugging Face Spaces](https://huggingface.co/spaces) hosts Gradio apps for free on a CPU. The
+Space settings are in the YAML block at the top of this README (Gradio SDK, Python 3.10,
+`app.py`). The model weights are never pushed to GitHub (`*.pt` is git-ignored); the deploy
+script uploads them straight to the Space, which stores them with Git LFS.
+
+1. Create a Hugging Face account and an access token with **Write** permission
+   (*Settings -> Access Tokens*), then log in once: `hf auth login`.
+2. Put the trained model at `runs/efficientnet_b0-finetune/best.pt` (downloaded from Kaggle,
+   see [Training](#training)).
+3. Check what will be uploaded, then deploy:
+
+   ```bash
+   python -m scripts.deploy_space --dry-run
+   python -m scripts.deploy_space --space <your-hf-username>/vn-food-classifier
+   ```
+
+   Only `README.md`, `app.py`, `requirements.txt`, `src/`, `examples/` and the checkpoint are
+   uploaded. The Space is created if it does not exist.
+4. Open `https://huggingface.co/spaces/<your-hf-username>/vn-food-classifier`. The first
+   build takes a few minutes (it installs PyTorch). Put this link at the top of the README.
+
+Run the same command again after changing the code or retraining. Things to know about the
+free Space: it runs on a CPU (about a second per photo), and it goes to sleep after a while
+without visitors, so the first visit after that takes longer.
+
 ## Run locally
 
 ```bash
@@ -209,27 +368,49 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Tests build tiny fake images on the fly and train and evaluate a model with random weights,
-so they need no dataset, GPU or internet.
+Python 3.10 or newer. Tests build tiny fake images on the fly and train, evaluate and serve a
+model with random weights, so they need no dataset, GPU, internet or trained checkpoint. CI
+runs `ruff` and `pytest` on Python 3.10 and 3.12 for every push.
 
 ## Project structure
 
 ```text
 vn-food-classifier/
-├── scripts/prepare_data.py   # download folder -> data/train|val|test/<class>/
-├── src/train.py              # fine-tune a timm model, save best checkpoint + metrics
-├── src/evaluate.py           # test-set report, confusion matrix, mistakes, Grad-CAM
+├── app.py                    # Gradio web demo (also the Hugging Face Space entry point)
+├── api.py                    # FastAPI: GET /health, POST /predict
+├── src/
+│   ├── train.py              # fine-tune a timm model, save best checkpoint + metrics
+│   ├── evaluate.py           # test-set report, confusion matrix, mistakes, Grad-CAM
+│   └── predict.py            # FoodClassifier: load best.pt once, top-k dishes for a photo
+├── scripts/
+│   ├── prepare_data.py       # download folder -> data/train|val|test/<class>/
+│   ├── results_table.py      # prints the Results table from runs/
+│   └── deploy_space.py       # uploads the demo + checkpoint to a Hugging Face Space
 ├── notebooks/
-│   └── train_kaggle.ipynb    # run the training on a free Kaggle GPU
+│   └── train_kaggle.ipynb    # prepare, train and evaluate on a free Kaggle GPU
 ├── tests/                    # pytest suite, runs without the dataset or a GPU
 ├── requirements.txt          # runtime dependencies
-└── requirements-dev.txt      # + pytest and ruff
+└── requirements-dev.txt      # + pytest, ruff, httpx, huggingface_hub
 ```
 
-## Limitations and next steps
+## What I would add for production
+
+- **Smaller, faster model:** export to ONNX (or quantise to int8) to cut CPU latency and the
+  Docker image size, and measure latency per photo next to accuracy.
+- **"None of these" handling:** train with a background / non-food class, or calibrate the
+  confidence threshold on a validation set, instead of a fixed 50%.
+- **Real-user data loop:** log the photos users correct (with consent), relabel them and
+  retrain; web photos are cleaner than real phone photos.
+- **API hardening:** API keys and rate limiting, a Dockerfile, request logging and
+  monitoring of the prediction distribution to notice drift.
+
+## Limitations
 
 - Photos come from the web: real user photos (bad light, half-eaten dishes, several dishes on
   one tray) will be harder; the test set does not fully show this.
 - Some dishes look alike (different noodle soups), so per-class recall matters more than the
   overall accuracy.
-- Planned: Gradio demo on Hugging Face Spaces and a FastAPI endpoint.
+- The model only knows 30 dishes and always answers with one of them; the low-confidence
+  message is a simple guard, not a real "unknown dish" detector.
+- The dataset licence limits use to non-commercial projects unless it says otherwise (see
+  [Dataset](#dataset)).
