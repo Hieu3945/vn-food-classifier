@@ -13,6 +13,8 @@ short_description: Recognise 30 Vietnamese dishes from a photo
 
 # Vietnamese Food Classifier
 
+[![Tests](https://github.com/Hieu3945/vn-food-classifier/actions/workflows/tests.yml/badge.svg)](https://github.com/Hieu3945/vn-food-classifier/actions/workflows/tests.yml)
+
 Recognise 30 popular Vietnamese dishes (phở, bánh mì, cơm tấm, bún bò Huế...) from a single
 photo, using transfer learning on a pretrained EfficientNet-B0. Comes with a web demo, a REST
 API and an honest evaluation on photos the model never saw.
@@ -87,9 +89,30 @@ flowchart LR
    shared by a Gradio web demo and a FastAPI endpoint, so both always give the same answer
    (see [Web demo](#web-demo-gradio) and [REST API](#rest-api-fastapi))
 
+## Project structure
+
+```text
+vn-food-classifier/
+├── app.py                    # Gradio web demo (also the Hugging Face Space entry point)
+├── api.py                    # FastAPI: GET /health, POST /predict
+├── src/
+│   ├── train.py              # fine-tune a timm model, save best checkpoint + metrics
+│   ├── evaluate.py           # test-set report, confusion matrix, mistakes, Grad-CAM
+│   └── predict.py            # FoodClassifier: load best.pt once, top-k dishes for a photo
+├── scripts/
+│   ├── prepare_data.py       # download folder -> data/train|val|test/<class>/
+│   ├── results_table.py      # prints the Results table from runs/
+│   └── deploy_space.py       # uploads the demo + checkpoint to a Hugging Face Space
+├── notebooks/
+│   └── train_kaggle.ipynb    # prepare, train and evaluate on a free Kaggle GPU
+├── tests/                    # pytest suite, runs without the dataset or a GPU
+├── requirements.txt          # runtime dependencies
+└── requirements-dev.txt      # + pytest, ruff, httpx, huggingface_hub
+```
+
 ## Tech stack
 
-Python, PyTorch, timm, torchvision, scikit-learn, pytorch-grad-cam, Gradio, FastAPI,
+Python 3.10+, PyTorch, timm, torchvision, scikit-learn, pytorch-grad-cam, Gradio, FastAPI,
 Hugging Face Spaces, pytest, ruff, GitHub Actions. Training runs on a free Kaggle GPU;
 evaluation, the demo and the API run on a normal laptop CPU.
 
@@ -294,7 +317,8 @@ uvicorn api:app --port 8000
 curl -F "file=@photo.jpg" "http://127.0.0.1:8000/predict?top_k=3"
 ```
 
-`label` is the class name (the dataset's folder name for the dish). `curl` is built into Windows 10 and 11, so the same command works in Command Prompt.
+`label` is the class name (the dataset's folder name for the dish). `curl` is built into
+Windows 10 and 11, so the same command works in Command Prompt.
 
 ```json
 {
@@ -359,39 +383,42 @@ without visitors, so the first visit after that takes longer.
 
 ## Run locally
 
-```bash
-git clone https://github.com/Hieu3945/vn-food-classifier.git
-cd vn-food-classifier
-python -m venv .venv
-# Windows: .venv\Scripts\activate   |   macOS/Linux: source .venv/bin/activate
-pip install -r requirements-dev.txt
-python -m pytest -q
-```
-
 Python 3.10 or newer. Tests build tiny fake images on the fly and train, evaluate and serve a
 model with random weights, so they need no dataset, GPU, internet or trained checkpoint. CI
 runs `ruff` and `pytest` on Python 3.10 and 3.12 for every push.
 
-## Project structure
+**Windows (Command Prompt):**
 
-```text
-vn-food-classifier/
-├── app.py                    # Gradio web demo (also the Hugging Face Space entry point)
-├── api.py                    # FastAPI: GET /health, POST /predict
-├── src/
-│   ├── train.py              # fine-tune a timm model, save best checkpoint + metrics
-│   ├── evaluate.py           # test-set report, confusion matrix, mistakes, Grad-CAM
-│   └── predict.py            # FoodClassifier: load best.pt once, top-k dishes for a photo
-├── scripts/
-│   ├── prepare_data.py       # download folder -> data/train|val|test/<class>/
-│   ├── results_table.py      # prints the Results table from runs/
-│   └── deploy_space.py       # uploads the demo + checkpoint to a Hugging Face Space
-├── notebooks/
-│   └── train_kaggle.ipynb    # prepare, train and evaluate on a free Kaggle GPU
-├── tests/                    # pytest suite, runs without the dataset or a GPU
-├── requirements.txt          # runtime dependencies
-└── requirements-dev.txt      # + pytest, ruff, httpx, huggingface_hub
+```bat
+git clone https://github.com/Hieu3945/vn-food-classifier.git
+cd vn-food-classifier
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
 ```
+
+**macOS / Linux:**
+
+```bash
+git clone https://github.com/Hieu3945/vn-food-classifier.git
+cd vn-food-classifier
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+## Limitations
+
+- Photos come from the web: real user photos (bad light, half-eaten dishes, several dishes on
+  one tray) will be harder; the test set does not fully show this.
+- Some dishes look alike (different noodle soups), so per-class recall matters more than the
+  overall accuracy.
+- The model only knows 30 dishes and always answers with one of them; the low-confidence
+  message is a simple guard, not a real "unknown dish" detector.
+- The dataset licence limits use to non-commercial projects unless it says otherwise (see
+  [Dataset](#dataset)).
 
 ## What I would add for production
 
@@ -404,13 +431,7 @@ vn-food-classifier/
 - **API hardening:** API keys and rate limiting, a Dockerfile, request logging and
   monitoring of the prediction distribution to notice drift.
 
-## Limitations
+## Author
 
-- Photos come from the web: real user photos (bad light, half-eaten dishes, several dishes on
-  one tray) will be harder; the test set does not fully show this.
-- Some dishes look alike (different noodle soups), so per-class recall matters more than the
-  overall accuracy.
-- The model only knows 30 dishes and always answers with one of them; the low-confidence
-  message is a simple guard, not a real "unknown dish" detector.
-- The dataset licence limits use to non-commercial projects unless it says otherwise (see
-  [Dataset](#dataset)).
+Built by [Phạm Trung Hiếu](https://github.com/Hieu3945) - Python and AI developer
+(LLM apps, RAG, computer vision, automation). Open to freelance projects.
